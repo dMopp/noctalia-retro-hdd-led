@@ -1,29 +1,57 @@
 {
-  "settings.mode.label": "Lesen und Schreiben",
-  "settings.mode.description": "Eine LED für jede Laufwerksaktivität oder getrennte LEDs für Lesen und Schreiben.",
-  "settings.mode.combined": "Gemeinsame LED",
-  "settings.mode.split": "Getrennte LEDs",
-  "settings.per_disk.label": "Eine LED pro Laufwerk",
-  "settings.per_disk.description": "Zeigt für jedes überwachte Laufwerk eigene LEDs statt einer für alle.",
-  "settings.read_color.label": "LED-Farbe",
-  "settings.read_color.description": "Farbe der gemeinsamen LED oder der Lese-LED. Standard: die Primärfarbe.",
-  "settings.write_color.label": "Farbe der Schreib-LED",
-  "settings.write_color.description": "Standard: eine hellere oder dunklere Variante der LED-Farbe.",
-  "settings.disk_colors.label": "Farben pro Laufwerk",
-  "settings.disk_colors.description": "Laufwerksname, dann eine Farbe oder „Lesen,Schreiben“, zum Beispiel primary,#FF8800. Ersetzt für dieses Laufwerk die Farben oben.",
-  "settings.size.label": "LED-Größe",
-  "settings.size.description": "Durchmesser jeder LED in Pixeln.",
-  "settings.off_brightness.label": "Helligkeit im Leerlauf (%)",
-  "settings.off_brightness.description": "Wie hell eine LED bleibt, während die Laufwerke ruhen. 0 blendet sie bis zur nächsten Aktivität aus.",
-  "settings.glow.label": "Leuchten",
-  "settings.glow.description": "Weicher Rand an einer leuchtenden LED.",
-  "settings.disks.label": "Laufwerke",
-  "settings.disks.description": "Gerätenamen aus /proc/diskstats, zum Beispiel nvme0n1 oder sda. Leer überwacht alle physischen Laufwerke.",
-  "settings.poll_ms.label": "Abfrageintervall (ms)",
-  "settings.poll_ms.description": "Wie oft die Laufwerksaktivität geprüft wird. Kleinere Werte erfassen auch kurze Zugriffe.",
-  "tooltip.title": "Laufwerksaktivität",
-  "tooltip.read": "Lesen {rate}",
-  "tooltip.write": "Schreiben {rate}",
-  "tooltip.not_found": "nicht gefunden",
-  "tooltip.no_disks": "Keine physischen Laufwerke gefunden"
+  "settings": {
+    "mode": {
+      "label": "Lesen und Schreiben",
+      "description": "Eine LED für jede Laufwerksaktivität oder getrennte LEDs für Lesen und Schreiben.",
+      "combined": "Gemeinsame LED",
+      "split": "Getrennte LEDs"
+    },
+    "per_disk": {
+      "label": "Eine LED pro Laufwerk",
+      "description": "Zeigt für jedes überwachte Laufwerk eigene LEDs statt einer für alle."
+    },
+    "read_color": {
+      "label": "LED-Farbe",
+      "description": "Farbe der gemeinsamen LED oder der Lese-LED."
+    },
+    "auto_write_color": {
+      "label": "Schreibfarbe automatisch",
+      "description": "Nimmt für die Schreib-LED eine hellere oder dunklere Variante der LED-Farbe."
+    },
+    "write_color": {
+      "label": "Farbe der Schreib-LED",
+      "description": "Gilt bei getrennten LEDs."
+    },
+    "disk_colors": {
+      "label": "Farben pro Laufwerk",
+      "description": "Laufwerksname, dann eine Farbe oder „Lesen,Schreiben“, zum Beispiel primary,#FF8800. Ersetzt für dieses Laufwerk die Farben oben."
+    },
+    "size": {
+      "label": "LED-Größe",
+      "description": "Durchmesser jeder LED in Pixeln."
+    },
+    "off_brightness": {
+      "label": "Helligkeit im Leerlauf (%)",
+      "description": "Wie hell eine LED bleibt, während die Laufwerke ruhen. 0 blendet sie bis zur nächsten Aktivität aus."
+    },
+    "glow": {
+      "label": "Leuchten",
+      "description": "Weicher Rand an einer leuchtenden LED."
+    },
+    "disks": {
+      "label": "Laufwerke",
+      "description": "Gerätenamen aus /proc/diskstats, zum Beispiel nvme0n1 oder sda. Leer überwacht alle physischen Laufwerke."
+    },
+    "poll_ms": {
+      "label": "Abfrageintervall (ms)",
+      "description": "Wie oft die Laufwerksaktivität geprüft wird. Kleinere Werte erfassen auch kurze Zugriffe."
+    }
+  },
+  "tooltip": {
+    "title": "Laufwerksaktivität",
+    "read": "Lesen {rate}",
+    "write": "Schreiben {rate}",
+    "not_found": "nicht gefunden",
+    "no_disks": "Keine physischen Laufwerke gefunden"
+  }
 }

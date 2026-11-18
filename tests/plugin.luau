@@ -379,6 +379,20 @@ onConfigChanged()
 tick(100)
 check("widget no disks tooltip", tooltip[1].value, "tooltip.no_disks")
 
+-- Automatic write color off: the configured write color applies, and only then.
+dirs["/sys/block"] = { "nvme0n1", "sda" }
+settings.mode = "split"
+settings.write_color = "#00FF00"
+onConfigChanged()
+tick(100)
+check("write color ignored while automatic", ledFills(), "primary/0.20,#88ABCE33")
+settings.auto_write_color = false
+onConfigChanged()
+check("write color when not automatic", ledFills(), "primary/0.20,#00FF0033")
+settings.auto_write_color = nil
+settings.write_color = nil
+settings.mode = nil
+
 if failed > 0 then
 	print(failed .. " test(s) failed")
 	error("tests failed")
