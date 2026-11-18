@@ -1,0 +1,324 @@
+--!nonstrict
+-- Tests with a stubbed noctalia table, run through tests/run.sh.
+
+local failed = 0
+local function check(name, got, want)
+	if got ~= want then
+		failed += 1
+		print("FAIL " .. name .. ": got " .. tostring(got) .. ", want " .. tostring(want))
+	end
+end
+
+local function line(name, read, written)
+	-- major minor name, then 17 counters; field 6 = sectors read, 10 = written.
+	return string.format("259 0 %s 10 0 %d 5 20 0 %d 7 0 30 12 0 0 0 0 0 0", name, read, written)
+end
+
+local function stats(...)
+	local rows = {}
+	for _, row in ipairs({ ... }) do
+		rows[#rows + 1] = line(row[1], row[2], row[3])
+	end
+	return table.concat(rows, "\n") .. "\n"
+end
+
+-- diskstats ---------------------------------------------------------------
+
+local diskstats = require("./lib/diskstats.luau")
+
+do
+	local parsed = diskstats.parse(stats({ "nvme0n1", 100, 200 }, { "nvme0n1p1", 90, 180 }) .. "garbage line\n")
+	check("parse read", parsed.nvme0n1.read, 100)
+	check("parse written", parsed.nvme0n1.written, 200)
+	check("parse partition", parsed.nvme0n1p1.read, 90)
+	check("parse ignores short lines", parsed.garbage, nil)
+	-- Real kernel format with the leading padding.
+	local real = diskstats.parse(" 259       0 nvme1n1 514635 618 89965407 186095 1210365 68665 209602792 2979050 0 54638 3167037 2035 0 98045608 1840 20 51\n")
+	check("parse real read", real.nvme1n1.read, 89965407)
+	check("parse real written", real.nvme1n1.written, 209602792)
+end
+
+do
+	local names = diskstats.select({}, { "sdb", "nvme0n1", "sda" })
+	check("select default sorted", table.concat(names, ","), "nvme0n1,sda,sdb")
+	names = diskstats.select({ " sda1 ", "", "sda1", "nvme0n1" }, { "sdb" })
+	check("select configured", table.concat(names, ","), "sda1,nvme0n1")
+	check("select none", #diskstats.select(nil, nil), 0)
+end
+
+do
+	local a = diskstats.parse(stats({ "sda", 100, 200 }, { "sdb", 5, 5 }))
+	local b = diskstats.parse(stats({ "sda", 100, 208 }, { "sdb", 9, 5 }))
+	local r, w = diskstats.activity(a, b, { "sda" })
+	check("activity write only", r, false)
+	check("activity write", w, true)
+	r, w = diskstats.activity(a, b, { "sda", "sdb" })
+	check("activity both read", r, true)
+	r, w = diskstats.activity(a, b, { "sdc" })
+	check("activity missing disk", r or w, false)
+	-- A counter reset (disk re-plugged) is not activity.
+	local reset = diskstats.parse(stats({ "sda", 0, 0 }))
+	r, w = diskstats.activity(a, reset, { "sda" })
+	check("activity reset", r or w, false)
+	-- A disk that only appears in the new sample does not flash.
+	local added = diskstats.parse(stats({ "sda", 100, 200 }, { "sdc", 50, 50 }))
+	r, w = diskstats.activity(a, added, { "sdc" })
+	check("activity new disk", r or w, false)
+
+	local rates = diskstats.rates(a, b, { "sda", "sdb", "sdc" }, 2000)
+	check("rates written", rates.sda.written, 8 * 512 / 2)
+	check("rates read", rates.sdb.read, 4 * 512 / 2)
+	check("rates missing", rates.sdc, nil)
+	check("rates zero window", next(diskstats.rates(a, b, { "sda" }, 0)), nil)
+end
+
+-- format ------------------------------------------------------------------
+
+local format = require("./lib/format.luau")
+
+check("rate bytes", format.rate(512), "512 B/s")
+check("rate kB", format.rate(1500), "1.5 kB/s")
+check("rate MB", format.rate(12300000), "12.3 MB/s")
+check("rate GB", format.rate(2.5e9), "2.5 GB/s")
+check("rate negative", format.rate(-5), "0 B/s")
+check("dim role", format.dim("error", 0.2), "error/0.20")
+check("dim role with alpha", format.dim("primary/0.8", 0.25), "primary/0.25")
+check("dim hex", format.dim("#FFB000", 0.2), "#FFB00033")
+check("dim hex with alpha", format.dim("#FFB000CC", 1), "#FFB000ff")
+check("dim zero", format.dim("error", 0), "error/0.00")
+
+-- widget ------------------------------------------------------------------
+
+local settings = {}
+local clockMs = 0
+local files = {
+	["/sys/block/nvme0n1/device"] = true,
+	["/sys/block/sda/device"] = true,
+}
+local dirs = { ["/sys/block"] = { "loop0", "nvme0n1", "sda", "zram0" } }
+local diskstatsText = stats({ "nvme0n1", 100, 200 }, { "sda", 10, 10 }, { "loop0", 1, 1 })
+local readFails = nil
+local reads = {}
+local rendered = nil
+local tooltip = nil
+local interval = nil
+local vertical = false
+
+noctalia = {
+	getConfig = function(key)
+		return settings[key]
+	end,
+	tr = function(key, subst)
+		if subst ~= nil and subst.rate ~= nil then
+			return key .. ":" .. subst.rate
+		end
+		return key
+	end,
+	nowMs = function()
+		return clockMs
+	end,
+	setUpdateInterval = function(ms)
+		interval = ms
+	end,
+	listDir = function(path)
+		return dirs[path]
+	end,
+	fileExists = function(path)
+		return files[path] == true
+	end,
+	readFileAsync = function(path, cb)
+		table.insert(reads, { path = path, cb = cb })
+		return true
+	end,
+}
+
+ui = {
+	box = function(props)
+		return { kind = "box", props = props }
+	end,
+	row = function(props, children)
+		return { kind = "row", props = props, children = children }
+	end,
+	column = function(props, children)
+		return { kind = "column", props = props, children = children }
+	end,
+}
+
+barWidget = {
+	render = function(tree)
+		rendered = tree
+	end,
+	setTooltip = function(rows)
+		tooltip = rows
+	end,
+	isVertical = function()
+		return vertical
+	end,
+}
+
+-- Answers the queued read, then lets update() queue the next one.
+local function tick(ms)
+	clockMs += ms
+	local pending = table.remove(reads, 1)
+	if pending ~= nil then
+		if readFails then
+			pending.cb(nil, readFails)
+		else
+			pending.cb(diskstatsText, nil)
+		end
+	end
+	update()
+end
+
+local function ledFills()
+	local fills = {}
+	-- Per-disk groups nest their LEDs one level deeper; groups are split by "|".
+	for _, child in ipairs(rendered.children) do
+		if child.kind == "box" then
+			fills[#fills + 1] = child.props.fill
+		else
+			local inner = {}
+			for _, grandchild in ipairs(child.children) do
+				inner[#inner + 1] = grandchild.props.fill
+			end
+			fills[#fills + 1] = table.concat(inner, "+")
+		end
+	end
+	return table.concat(fills, ",")
+end
+
+require("./widget.luau")
+
+check("widget interval default", interval, 100)
+check("widget queued first read", #reads, 1)
+check("widget reads diskstats", reads[1].path, "/proc/diskstats")
+check("widget renders off", ledFills(), "error/0.20")
+check("widget row on horizontal bar", rendered.kind, "row")
+
+-- First sample: nothing to compare with yet.
+tick(100)
+check("widget first sample off", ledFills(), "error/0.20")
+check("widget no glow while off", rendered.children[1].props.softness, nil)
+check("widget one read in flight", #reads, 1)
+update()
+check("widget no second read while pending", #reads, 1)
+
+-- sda writes: the combined LED lights.
+diskstatsText = stats({ "nvme0n1", 100, 200 }, { "sda", 10, 18 }, { "loop0", 1, 1 })
+tick(100)
+check("widget lit on write", ledFills(), "error")
+check("widget glow", rendered.children[1].props.softness, 1)
+check("widget size", rendered.children[1].props.width, 8)
+
+-- Idle again.
+tick(100)
+check("widget off when idle", ledFills(), "error/0.20")
+
+-- loop devices are not watched by default.
+diskstatsText = stats({ "nvme0n1", 100, 200 }, { "sda", 10, 18 }, { "loop0", 50, 50 })
+tick(100)
+check("widget ignores loop", ledFills(), "error/0.20")
+
+-- Tooltip after a full rate window: one block per physical disk.
+diskstatsText = stats({ "nvme0n1", 2100, 200 }, { "sda", 10, 18 }, { "loop0", 50, 50 })
+tick(700)
+check("widget tooltip rows", #tooltip, 4)
+check("widget tooltip first disk", tooltip[1].key, "nvme0n1")
+check("widget tooltip read rate", tooltip[1].value, "tooltip.read:1.0 MB/s")
+check("widget tooltip write rate", tooltip[2].value, "tooltip.write:0 B/s")
+check("widget tooltip second disk", tooltip[3].key, "sda")
+
+-- Split mode: two LEDs with their own colors.
+settings.mode = "split"
+onConfigChanged()
+check("widget split two leds", #rendered.children, 2)
+diskstatsText = stats({ "nvme0n1", 2200, 200 }, { "sda", 10, 18 }, { "loop0", 50, 50 })
+tick(100)
+check("widget split read lit", ledFills(), "primary,error/0.20")
+diskstatsText = stats({ "nvme0n1", 2200, 300 }, { "sda", 11, 18 }, { "loop0", 50, 50 })
+tick(100)
+check("widget split both lit", ledFills(), "primary,error")
+
+-- Configured disks, a missing one, idle brightness 0 and a custom hex color.
+settings.mode = nil
+settings.disks = { "sda", "sdz" }
+settings.off_brightness = 0
+settings.color = "#FFB000"
+settings.glow = false
+settings.poll_ms = 5
+onConfigChanged()
+check("widget interval clamped", interval, 30)
+tick(100)
+check("widget hex off", ledFills(), "#FFB00000")
+check("widget tooltip missing disk", tooltip[2].value, "tooltip.not_found")
+check("widget tooltip waits for rates", tooltip[1].value, "…")
+diskstatsText = stats({ "nvme0n1", 9999, 9999 }, { "sda", 11, 18 }, { "loop0", 50, 50 })
+tick(100)
+check("widget only configured disks", ledFills(), "#FFB00000")
+diskstatsText = stats({ "nvme0n1", 9999, 9999 }, { "sda", 12, 18 }, { "loop0", 50, 50 })
+tick(100)
+check("widget configured disk lit", ledFills(), "#FFB000")
+check("widget glow off", rendered.children[1].props.softness, nil)
+
+-- Vertical bar.
+vertical = true
+onConfigChanged()
+check("widget column on side bar", rendered.kind, "column")
+
+-- A failed read turns the LED off and says why.
+readFails = "permission denied"
+tick(100)
+check("widget off on error", ledFills(), "#FFB00000")
+check("widget error tooltip", tooltip[1].value, "permission denied")
+readFails = nil
+tick(100)
+check("widget recovers", #reads, 1)
+
+-- One LED per disk, in the order of the configured list.
+vertical = false
+settings.disks = nil
+settings.color = nil
+settings.off_brightness = nil
+settings.per_disk = true
+onConfigChanged()
+diskstatsText = stats({ "nvme0n1", 1, 1 }, { "sda", 1, 1 })
+tick(100)
+check("per disk one led each", ledFills(), "error/0.20,error/0.20")
+diskstatsText = stats({ "nvme0n1", 1, 1 }, { "sda", 1, 9 })
+tick(100)
+check("per disk only sda lit", ledFills(), "error/0.20,error")
+diskstatsText = stats({ "nvme0n1", 5, 1 }, { "sda", 1, 9 })
+tick(100)
+check("per disk only nvme lit", ledFills(), "error,error/0.20")
+
+-- Per disk with read and write LEDs: one group of two per disk.
+settings.mode = "split"
+onConfigChanged()
+check("per disk split groups", #rendered.children, 2)
+check("per disk split gap", rendered.props.gap, 7)
+diskstatsText = stats({ "nvme0n1", 6, 3 }, { "sda", 2, 9 })
+tick(100)
+check("per disk split states", ledFills(), "primary+error,primary+error/0.20")
+
+-- A hot-plugged disk gets its own LED after the next rescan.
+files["/sys/block/sdb/device"] = true
+dirs["/sys/block"] = { "loop0", "nvme0n1", "sda", "sdb", "zram0" }
+diskstatsText = stats({ "nvme0n1", 6, 3 }, { "sda", 2, 9 }, { "sdb", 1, 1 })
+tick(10000)
+check("per disk hotplug", #rendered.children, 3)
+settings.mode = nil
+settings.per_disk = nil
+files["/sys/block/sdb/device"] = nil
+
+-- No physical disks at all.
+settings.disks = nil
+dirs["/sys/block"] = { "loop0" }
+onConfigChanged()
+tick(100)
+check("widget no disks tooltip", tooltip[1].value, "tooltip.no_disks")
+
+if failed > 0 then
+	print(failed .. " test(s) failed")
+	error("tests failed")
+end
+print("all tests passed")
