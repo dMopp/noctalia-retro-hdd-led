@@ -87,6 +87,56 @@ check("dim hex", format.dim("#FFB000", 0.2), "#FFB00033")
 check("dim hex with alpha", format.dim("#FFB000CC", 1), "#FFB000ff")
 check("dim zero", format.dim("error", 0), "error/0.00")
 
+-- colors ------------------------------------------------------------------
+
+local colors = require("./lib/colors.luau")
+
+local palette = { primary = "#4080C0", on_surface = "#E0E0E0", tertiary = "#102030" }
+local function lookup(role)
+	return palette[role]
+end
+
+check("resolve role", colors.resolve("primary", lookup), "#4080C0")
+check("resolve role alpha", colors.resolve("primary/0.5", lookup), "#4080C0")
+check("resolve hex", colors.resolve("#ff8800cc", lookup), "#FF8800")
+check("resolve unknown", colors.resolve("nope", lookup), nil)
+check("mix", colors.mix("#000000", "#FFFFFF", 0.5), "#808080")
+check("variant of primary", colors.variant("primary", lookup), "#88ABCE")
+check("variant unknown keeps spec", colors.variant("nope", lookup), "nope")
+do
+	local r, w = colors.parseDiskEntry(" primary , #FF8800 ")
+	check("entry read", r, "primary")
+	check("entry write", w, "#FF8800")
+	r, w = colors.parseDiskEntry("tertiary")
+	check("entry read only", r, "tertiary")
+	check("entry no write", w, nil)
+	r, w = colors.parseDiskEntry(",#FF8800")
+	check("entry write only read", r, nil)
+	check("entry write only", w, "#FF8800")
+	r, w = colors.parseDiskEntry(nil)
+	check("entry none", r or w, nil)
+
+	-- Everything empty: primary and its variant.
+	r, w = colors.forDisk(nil, "", "", lookup)
+	check("auto read", r, "primary")
+	check("auto write", w, "#88ABCE")
+	-- Global read color only: write follows it.
+	r, w = colors.forDisk(nil, "#000000", nil, lookup)
+	check("global read", r, "#000000")
+	check("global read variant", w, "#656565")
+	-- Both global colors.
+	r, w = colors.forDisk(nil, "tertiary", "#FF0000", lookup)
+	check("global write", w, "#FF0000")
+	-- A disk with its own read color gets its own variant, not the global write.
+	r, w = colors.forDisk("#000000", "tertiary", "#FF0000", lookup)
+	check("disk read", r, "#000000")
+	check("disk read variant", w, "#656565")
+	-- Disk write only: read stays global.
+	r, w = colors.forDisk(",#00FF00", "tertiary", "#FF0000", lookup)
+	check("disk write only read", r, "tertiary")
+	check("disk write only write", w, "#00FF00")
+end
+
 -- widget ------------------------------------------------------------------
 
 local settings = {}
@@ -130,6 +180,7 @@ noctalia = {
 		table.insert(reads, { path = path, cb = cb })
 		return true
 	end,
+	getColor = lookup,
 }
 
 ui = {
@@ -192,12 +243,12 @@ require("./widget.luau")
 check("widget interval default", interval, 100)
 check("widget queued first read", #reads, 1)
 check("widget reads diskstats", reads[1].path, "/proc/diskstats")
-check("widget renders off", ledFills(), "error/0.20")
+check("widget renders off", ledFills(), "primary/0.20")
 check("widget row on horizontal bar", rendered.kind, "row")
 
 -- First sample: nothing to compare with yet.
 tick(100)
-check("widget first sample off", ledFills(), "error/0.20")
+check("widget first sample off", ledFills(), "primary/0.20")
 check("widget no glow while off", rendered.children[1].props.softness, nil)
 check("widget one read in flight", #reads, 1)
 update()
@@ -206,18 +257,18 @@ check("widget no second read while pending", #reads, 1)
 -- sda writes: the combined LED lights.
 diskstatsText = stats({ "nvme0n1", 100, 200 }, { "sda", 10, 18 }, { "loop0", 1, 1 })
 tick(100)
-check("widget lit on write", ledFills(), "error")
+check("widget lit on write", ledFills(), "primary")
 check("widget glow", rendered.children[1].props.softness, 1)
 check("widget size", rendered.children[1].props.width, 8)
 
 -- Idle again.
 tick(100)
-check("widget off when idle", ledFills(), "error/0.20")
+check("widget off when idle", ledFills(), "primary/0.20")
 
 -- loop devices are not watched by default.
 diskstatsText = stats({ "nvme0n1", 100, 200 }, { "sda", 10, 18 }, { "loop0", 50, 50 })
 tick(100)
-check("widget ignores loop", ledFills(), "error/0.20")
+check("widget ignores loop", ledFills(), "primary/0.20")
 
 -- Tooltip after a full rate window: one block per physical disk.
 diskstatsText = stats({ "nvme0n1", 2100, 200 }, { "sda", 10, 18 }, { "loop0", 50, 50 })
@@ -234,16 +285,16 @@ onConfigChanged()
 check("widget split two leds", #rendered.children, 2)
 diskstatsText = stats({ "nvme0n1", 2200, 200 }, { "sda", 10, 18 }, { "loop0", 50, 50 })
 tick(100)
-check("widget split read lit", ledFills(), "primary,error/0.20")
+check("widget split read lit", ledFills(), "primary,#88ABCE33")
 diskstatsText = stats({ "nvme0n1", 2200, 300 }, { "sda", 11, 18 }, { "loop0", 50, 50 })
 tick(100)
-check("widget split both lit", ledFills(), "primary,error")
+check("widget split both lit", ledFills(), "primary,#88ABCE")
 
 -- Configured disks, a missing one, idle brightness 0 and a custom hex color.
 settings.mode = nil
 settings.disks = { "sda", "sdz" }
 settings.off_brightness = 0
-settings.color = "#FFB000"
+settings.read_color = "#FFB000"
 settings.glow = false
 settings.poll_ms = 5
 onConfigChanged()
@@ -277,19 +328,19 @@ check("widget recovers", #reads, 1)
 -- One LED per disk, in the order of the configured list.
 vertical = false
 settings.disks = nil
-settings.color = nil
+settings.read_color = nil
 settings.off_brightness = nil
 settings.per_disk = true
 onConfigChanged()
 diskstatsText = stats({ "nvme0n1", 1, 1 }, { "sda", 1, 1 })
 tick(100)
-check("per disk one led each", ledFills(), "error/0.20,error/0.20")
+check("per disk one led each", ledFills(), "primary/0.20,primary/0.20")
 diskstatsText = stats({ "nvme0n1", 1, 1 }, { "sda", 1, 9 })
 tick(100)
-check("per disk only sda lit", ledFills(), "error/0.20,error")
+check("per disk only sda lit", ledFills(), "primary/0.20,primary")
 diskstatsText = stats({ "nvme0n1", 5, 1 }, { "sda", 1, 9 })
 tick(100)
-check("per disk only nvme lit", ledFills(), "error,error/0.20")
+check("per disk only nvme lit", ledFills(), "primary,primary/0.20")
 
 -- Per disk with read and write LEDs: one group of two per disk.
 settings.mode = "split"
@@ -298,7 +349,18 @@ check("per disk split groups", #rendered.children, 2)
 check("per disk split gap", rendered.props.gap, 7)
 diskstatsText = stats({ "nvme0n1", 6, 3 }, { "sda", 2, 9 })
 tick(100)
-check("per disk split states", ledFills(), "primary+error,primary+error/0.20")
+check("per disk split states", ledFills(), "primary+#88ABCE,primary+#88ABCE33")
+
+-- Colors per disk: sda gets its own pair, nvme0n1 stays automatic.
+settings.disk_colors = { sda = "#FF0000,#00FF00" }
+onConfigChanged()
+check("per disk colors", ledFills(), "primary+#88ABCE,#FF0000+#00FF0033")
+-- A theme change redraws the derived colors on the next sample.
+palette.primary = "#000000"
+tick(100)
+check("per disk colors after theme change", ledFills(), "primary/0.20+#65656533,#FF000033+#00FF0033")
+palette.primary = "#4080C0"
+settings.disk_colors = nil
 
 -- A hot-plugged disk gets its own LED after the next rescan.
 files["/sys/block/sdb/device"] = true

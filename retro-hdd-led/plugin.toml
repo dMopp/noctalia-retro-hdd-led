@@ -4,7 +4,7 @@
 id = "dmopp/retro-hdd-led"
 name = "Retro HDD LED"
 version = "1.0.0"
-plugin_api = 23
+plugin_api = 31
 author = "dMopp"
 license = "MIT"
 icon = "server"
@@ -34,25 +34,28 @@ entry = "widget.luau"
   default = false
 
   [[widget.setting]]
-  key = "color"
-  type = "color"
-  label_key = "settings.color.label"
-  default = "error"
-  visible_when = { key = "mode", values = ["combined"] }
-
-  [[widget.setting]]
   key = "read_color"
   type = "color"
   label_key = "settings.read_color.label"
-  default = "primary"
-  visible_when = { key = "mode", values = ["split"] }
+  description_key = "settings.read_color.description"
+  default = ""
 
   [[widget.setting]]
   key = "write_color"
   type = "color"
   label_key = "settings.write_color.label"
-  default = "error"
+  description_key = "settings.write_color.description"
+  default = ""
+  advanced = true
   visible_when = { key = "mode", values = ["split"] }
+
+  [[widget.setting]]
+  key = "disk_colors"
+  type = "string_map"
+  label_key = "settings.disk_colors.label"
+  description_key = "settings.disk_colors.description"
+  default = {}
+  visible_when = { key = "per_disk", values = ["true"] }
 
   [[widget.setting]]
   key = "size"

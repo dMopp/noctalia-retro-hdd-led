@@ -7,6 +7,7 @@
 
 local diskstats = require("./lib/diskstats.luau")
 local format = require("./lib/format.luau")
+local colors = require("./lib/colors.luau")
 
 local DISKSTATS = "/proc/diskstats"
 local SYS_BLOCK = "/sys/block"
@@ -86,15 +87,30 @@ local function led(color, on)
 	return ui.box(props)
 end
 
--- The LEDs for one activity state: one LED, or a read and a write LED.
-local function ledsFor(reading, writing)
-	if isSplit() then
-		return {
-			led(config("read_color", "primary"), reading),
-			led(config("write_color", "error"), writing),
-		}
+local function lookupColor(role)
+	return noctalia.getColor(role)
+end
+
+-- Read and write color for one disk, or for all disks when name is nil.
+local function colorsFor(name)
+	local entry = nil
+	if name ~= nil then
+		local map = config("disk_colors", {})
+		if type(map) == "table" then
+			entry = map[name]
+		end
 	end
-	return { led(config("color", "error"), reading or writing) }
+	return colors.forDisk(entry, config("read_color", ""), config("write_color", ""), lookupColor)
+end
+
+-- The LEDs for one activity state: one shared LED in the read color, or a
+-- read and a write LED.
+local function ledsFor(reading, writing, name)
+	local readColor, writeColor = colorsFor(name)
+	if isSplit() then
+		return { led(readColor, reading), led(writeColor, writing) }
+	end
+	return { led(readColor, reading or writing) }
 end
 
 -- Activity of all watched disks together.
@@ -111,16 +127,19 @@ local function combinedState()
 end
 
 local function stateKey()
+	-- The theme colors are part of the key, so a palette change redraws the
+	-- derived colors on the next sample.
+	local palette = tostring(noctalia.getColor("primary")) .. tostring(noctalia.getColor("on_surface"))
 	if not isPerDisk() then
 		local reading, writing = combinedState()
-		return tostring(reading) .. tostring(writing)
+		return palette .. tostring(reading) .. tostring(writing)
 	end
 	local parts = {}
 	for _, name in ipairs(names) do
 		local state = states[name] or {}
 		parts[#parts + 1] = name .. "=" .. tostring(state.read) .. tostring(state.write)
 	end
-	return table.concat(parts, ",")
+	return palette .. table.concat(parts, ",")
 end
 
 local function render(force)
@@ -135,7 +154,7 @@ local function render(force)
 		local groups = {}
 		for _, name in ipairs(names) do
 			local state = states[name] or {}
-			local leds = ledsFor(state.read == true, state.write == true)
+			local leds = ledsFor(state.read == true, state.write == true, name)
 			if #leds == 1 then
 				groups[#groups + 1] = leds[1]
 			else
@@ -144,7 +163,8 @@ local function render(force)
 		end
 		tree = container({ gap = isSplit() and DISK_GAP or GAP, align = "center", justify = "center" }, groups)
 	else
-		tree = container({ gap = GAP, align = "center", justify = "center" }, ledsFor(combinedState()))
+		local reading, writing = combinedState()
+		tree = container({ gap = GAP, align = "center", justify = "center" }, ledsFor(reading, writing, nil))
 	end
 	barWidget.render(tree)
 end
