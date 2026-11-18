@@ -5,6 +5,8 @@ blinks while your disks read or write. Use one LED for all disks or one per
 disk, each either shared for reading and writing or split into a read and a
 write LED. Hover it to see the current rate per disk.
 
+![Bar widget with one read and one write LED per disk](screenshots/bar.webp)
+
 ## Plugin
 
 | Field | Value |
