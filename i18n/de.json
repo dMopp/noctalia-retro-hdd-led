@@ -42,6 +42,10 @@
       "label": "Laufwerke",
       "description": "Gerätenamen aus /proc/diskstats, zum Beispiel nvme0n1 oder sda. Leer überwacht alle physischen Laufwerke."
     },
+    "disk_order": {
+      "label": "Reihenfolge",
+      "description": "Hier eingetragene Laufwerke kommen zuerst, in dieser Reihenfolge. Alle anderen physischen Laufwerke folgen nach Namen sortiert, auch später eingesteckte. Gilt nicht, wenn „Laufwerke“ gesetzt ist."
+    },
     "poll_ms": {
       "label": "Abfrageintervall (ms)",
       "description": "Wie oft die Laufwerksaktivität geprüft wird. Kleinere Werte erfassen auch kurze Zugriffe."

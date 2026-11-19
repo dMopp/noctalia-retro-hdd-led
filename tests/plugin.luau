@@ -44,6 +44,14 @@ do
 	names = diskstats.select({ " sda1 ", "", "sda1", "nvme0n1" }, { "sdb" })
 	check("select configured", table.concat(names, ","), "sda1,nvme0n1")
 	check("select none", #diskstats.select(nil, nil), 0)
+	-- Order: listed disks first, the rest sorted, missing names skipped.
+	names = diskstats.select({}, { "sdb", "nvme0n1", "sda", "nvme1n1" }, { " sdb ", "sdz", "nvme1n1", "sdb" })
+	check("select ordered", table.concat(names, ","), "sdb,nvme1n1,nvme0n1,sda")
+	-- A configured disk list wins over the order.
+	names = diskstats.select({ "sda" }, { "sdb", "sda" }, { "sdb" })
+	check("select configured ignores order", table.concat(names, ","), "sda")
+	names = diskstats.select({}, { "sdb", "sda" }, {})
+	check("select empty order", table.concat(names, ","), "sda,sdb")
 end
 
 do
@@ -378,6 +386,30 @@ dirs["/sys/block"] = { "loop0" }
 onConfigChanged()
 tick(100)
 check("widget no disks tooltip", tooltip[1].value, "tooltip.no_disks")
+
+-- Disk order with one LED per disk: sda first, and a drive plugged in later
+-- still gets its LED, after the ordered ones.
+dirs["/sys/block"] = { "nvme0n1", "sda" }
+settings.per_disk = true
+settings.disk_order = { "sda" }
+diskstatsText = stats({ "nvme0n1", 1, 1 }, { "sda", 1, 1 })
+onConfigChanged()
+tick(100)
+diskstatsText = stats({ "nvme0n1", 1, 1 }, { "sda", 2, 1 })
+tick(100)
+check("order sda first", ledFills(), "primary,primary/0.20")
+files["/sys/block/sdc/device"] = true
+dirs["/sys/block"] = { "nvme0n1", "sda", "sdc" }
+diskstatsText = stats({ "nvme0n1", 1, 1 }, { "sda", 2, 1 }, { "sdc", 1, 1 })
+tick(10000)
+check("order hot-plugged disk appended", #rendered.children, 3)
+diskstatsText = stats({ "nvme0n1", 1, 1 }, { "sda", 2, 1 }, { "sdc", 3, 1 })
+tick(100)
+check("order hot-plugged disk last", ledFills(), "primary/0.20,primary/0.20,primary")
+check("order tooltip", tooltip[1].key .. "," .. tooltip[2].key .. "," .. tooltip[3].key, "sda,nvme0n1,sdc")
+files["/sys/block/sdc/device"] = nil
+settings.per_disk = nil
+settings.disk_order = nil
 
 -- Automatic write color off: the configured write color applies, and only then.
 dirs["/sys/block"] = { "nvme0n1", "sda" }
