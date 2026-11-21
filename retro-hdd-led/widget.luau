@@ -11,6 +11,7 @@ local colors = require("./lib/colors.luau")
 
 local DISKSTATS = "/proc/diskstats"
 local SYS_BLOCK = "/sys/block"
+local PANEL_ID = "dmopp/retro-hdd-led:disks"
 -- How often the list of physical disks is refreshed, for hot-plugged drives.
 local RESCAN_MS = 10000
 -- Window for the tooltip rates; shorter would make them jump around.
@@ -49,22 +50,9 @@ local names = {}
 local states = {}
 local shownKey = nil
 
--- Whole disks with a backing device: /sys/block lists every block device
--- without its partitions, and only real hardware has a `device` link there.
 local function scanDisks(now)
 	lastScanMs = now
-	local found = {}
-	local ids = {}
-	local entries = noctalia.listDir(SYS_BLOCK) or {}
-	for _, name in ipairs(entries) do
-		local base = SYS_BLOCK .. "/" .. name
-		if noctalia.fileExists(base .. "/device") then
-			found[#found + 1] = name
-			ids[name] = diskstats.readIds(noctalia.readFile, base)
-		end
-	end
-	physical = found
-	diskIds = ids
+	physical, diskIds = diskstats.scan(noctalia, SYS_BLOCK)
 end
 
 local function isSplit()
@@ -249,6 +237,11 @@ function update()
 		return
 	end
 	pending = noctalia.readFileAsync(DISKSTATS, onStats)
+end
+
+-- A click opens the panel that lists the disks with their stable IDs.
+function onClick()
+	noctalia.togglePanel(PANEL_ID)
 end
 
 function onConfigChanged()

@@ -57,5 +57,21 @@
     "write": "Schreiben {rate}",
     "not_found": "nicht gefunden",
     "no_disks": "Keine physischen Laufwerke gefunden"
+  },
+  "panel": {
+    "title": "Laufwerke",
+    "hint": "Kernel-Namen wie nvme0n1 können nach einem Neustart tauschen. Kopiere die ID eines Laufwerks und füge sie in den Einstellungen bei „Laufwerke“, „Reihenfolge“ oder „Farben pro Laufwerk“ ein.",
+    "name": "Aktuell {value}",
+    "serial": "Seriennummer {value}",
+    "wwid": "WWID {value}",
+    "copy": "ID kopieren",
+    "copied": "Kopiert",
+    "copy_tooltip": {
+      "serial": "Seriennummer kopieren",
+      "wwid": "WWID kopieren",
+      "name": "Gerätenamen kopieren (das Laufwerk meldet keine Seriennummer und keine WWID)"
+    },
+    "open_settings": "Einstellungen öffnen",
+    "no_disks": "Keine physischen Laufwerke gefunden"
   }
 }

@@ -3,16 +3,19 @@
 The HDD light from the front of old PC cases, in your bar: a small LED that
 blinks while your disks read or write. Use one LED for all disks or one per
 disk, each either shared for reading and writing or split into a read and a
-write LED. Hover it to see the current rate per disk.
+write LED. Hover it to see the current rate per disk, click it to see your
+disks with their stable IDs.
 
 ![Bar widget with one read and one write LED per disk](screenshots/bar.webp)
+
+![The disks panel with model, kernel name, serial number and WWID per disk](screenshots/panel.webp)
 
 ## Plugin
 
 | Field | Value |
 | --- | --- |
 | ID | `dmopp/retro-hdd-led` |
-| Entries | Bar widget: `led` |
+| Entries | Bar widget: `led`, panel: `disks` |
 
 ## Usage
 
@@ -29,6 +32,18 @@ Then put `hdd_led` into one of the bar's `start`, `center` or `end` lists.
 An LED lights for one poll interval whenever its disks read or write, and dims
 again when they are idle. Hovering the widget shows the read and write rate of
 each watched disk, averaged over the last second.
+
+Clicking the widget opens the `disks` panel. It lists every physical disk with
+its model, current kernel name, serial number and WWID, and a button that
+copies the disk's ID (the serial number, else the WWID, else the kernel name)
+to the clipboard for pasting into `disks`, `disk_order` or `disk_colors`. A
+second button opens the plugin's settings. Plugins cannot write their own
+settings, so the panel copies instead of saving a choice. The panel can also
+be opened over IPC:
+
+```sh
+noctalia msg panel-toggle dmopp/retro-hdd-led:disks
+```
 
 ## Settings
 
@@ -52,8 +67,10 @@ All settings belong to the widget instance.
 ## Notes
 
 - The widget reads `/proc/diskstats` once per poll interval and lists
-  `/sys/block` every 10 seconds to pick up hot-plugged drives. It writes no
-  files, starts no processes and makes no network requests.
+  `/sys/block` every 10 seconds to pick up hot-plugged drives. The panel
+  reads the same sysfs files when it opens and writes to the clipboard only
+  when you press a copy button. The plugin writes no files, starts no
+  processes and makes no network requests.
 - "Physical disk" means a block device with a backing device
   (`/sys/block/<name>/device`). Partitions, loop, zram and device-mapper
   devices are skipped by default, so the same I/O is not counted twice. Name
@@ -66,9 +83,10 @@ All settings belong to the widget instance.
 - Derived colors follow theme changes on the next poll.
 - Kernel names such as `nvme0n1` are not guaranteed to stay the same across
   reboots. Name disks by serial number, WWID or model in `disks`,
-  `disk_order` and `disk_colors` (from `lsblk -d -o NAME,MODEL,SERIAL,WWN`)
-  to keep the order and colors fixed. The IDs are read from
-  `/sys/block/<name>/device/serial`, `wwid` and `device/model` on each rescan.
+  `disk_order` and `disk_colors` to keep the order and colors fixed. The
+  `disks` panel shows and copies them; `lsblk -d -o NAME,MODEL,SERIAL,WWN`
+  lists them too. The IDs are read from `/sys/block/<name>/device/serial`,
+  `wwid` and `device/model` on each rescan and when the panel opens.
   Without an order, disks are sorted by serial number, which is also stable.
 - The kernel only updates the counters when a request completes, so very short
   bursts between two polls show as one blink.

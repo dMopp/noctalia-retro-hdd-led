@@ -24,6 +24,10 @@ end
 
 -- sysfs files the widget reads synchronously (disk IDs).
 local sysfs = {}
+local toggled = {}
+local clipboard = nil
+local settingsOpened = 0
+local shellSettings = {}
 
 -- diskstats ---------------------------------------------------------------
 
@@ -55,6 +59,29 @@ do
 	check("select configured ignores order", table.concat(names, ","), "sda")
 	names = diskstats.select({}, { "sdb", "sda" }, {})
 	check("select empty order", table.concat(names, ","), "sda,sdb")
+end
+
+
+-- scan and preferredId, with stubbed sysfs access.
+do
+	local api = {
+		listDir = function() return { "sdb", "loop0", "nvme0n1" } end,
+		fileExists = function(p) return p == "/sys/block/sdb/device" or p == "/sys/block/nvme0n1/device" end,
+		readFile = function(p)
+			if p == "/sys/block/nvme0n1/device/serial" then return "SER1\n" end
+			if p == "/sys/block/sdb/device/wwid" then return "naa.5000\n" end
+			return nil
+		end,
+	}
+	local found, ids = diskstats.scan(api)
+	check("scan physical only", table.concat(found, ","), "nvme0n1,sdb")
+	check("scan ids", ids.nvme0n1.serial, "SER1")
+	local value, kind = diskstats.preferredId("nvme0n1", ids.nvme0n1)
+	check("preferred serial", value .. ":" .. kind, "SER1:serial")
+	value, kind = diskstats.preferredId("sdb", ids.sdb)
+	check("preferred wwid", value .. ":" .. kind, "naa.5000:wwid")
+	value, kind = diskstats.preferredId("sdc", nil)
+	check("preferred name", value .. ":" .. kind, "sdc:name")
 end
 
 -- Stable IDs: entries may name a disk by serial, WWID or model, so the kernel
@@ -211,6 +238,9 @@ noctalia = {
 		if subst ~= nil and subst.rate ~= nil then
 			return key .. ":" .. subst.rate
 		end
+		if subst ~= nil and subst.value ~= nil then
+			return key .. ":" .. subst.value
+		end
 		return key
 	end,
 	nowMs = function()
@@ -224,6 +254,20 @@ noctalia = {
 	end,
 	fileExists = function(path)
 		return files[path] == true
+	end,
+	togglePanel = function(id)
+		toggled[#toggled + 1] = id
+		return true
+	end,
+	copyToClipboard = function(text, mime)
+		clipboard = { text = text, mime = mime }
+		return true
+	end,
+	openSettings = function()
+		settingsOpened += 1
+	end,
+	getSetting = function(path)
+		return shellSettings[path]
 	end,
 	readFile = function(path)
 		return sysfs[path]
@@ -487,6 +531,74 @@ check("widget order by serial", ledFills(), "#FF000033,primary/0.20")
 settings.per_disk = nil
 settings.disk_colors = nil
 settings.disk_order = nil
+sysfs = {}
+
+
+-- A click on the LED opens the disks panel.
+onClick()
+check("click toggles panel", toggled[1], "dmopp/retro-hdd-led:disks")
+
+-- panel -------------------------------------------------------------------
+
+local panelTree = nil
+local panelClosed = false
+panel = {
+	render = function(tree)
+		panelTree = tree
+	end,
+	close = function()
+		panelClosed = true
+	end,
+}
+ui.label = function(props)
+	return { kind = "label", props = props }
+end
+ui.button = function(props)
+	return { kind = "button", props = props }
+end
+ui.scroll = function(props, children)
+	return { kind = "scroll", props = props, children = children }
+end
+
+dirs["/sys/block"] = { "nvme0n1", "sda", "loop0" }
+sysfs["/sys/block/nvme0n1/device/serial"] = "ZZZ\n"
+sysfs["/sys/block/nvme0n1/device/model"] = "Samsung\n"
+sysfs["/sys/block/sda/device/serial"] = "AAA\n"
+require("./panel.luau")
+onOpen(nil)
+local body = panelTree.children
+check("panel header close button", body[1].children[2].props.glyph, "close")
+local list = body[3]
+check("panel one row per disk", #list.children, 2)
+-- Sorted by serial like the LEDs: sda (AAA) first.
+local firstText = list.children[1].children[1].children
+check("panel first disk by serial", firstText[1].props.text, "sda")
+check("panel no duplicate name without model", firstText[2].props.text, "panel.serial:AAA")
+local second = list.children[2]
+check("panel model as title", second.children[1].children[1].props.text, "Samsung")
+check("panel kernel name line", second.children[1].children[2].props.text, "panel.name:nvme0n1")
+check("panel serial line", second.children[1].children[3].props.text, "panel.serial:ZZZ")
+local button = second.children[2]
+check("panel copy label", button.props.text, "panel.copy")
+check("panel copy tooltip", button.props.tooltip, "panel.copy_tooltip.serial")
+button.props.onClick()
+check("panel copies serial", clipboard.text, "ZZZ")
+check("panel copies plain text", clipboard.mime, "text/plain")
+check("panel marks copied", panelTree.children[3].children[2].children[2].props.text, "panel.copied")
+check("panel other row unmarked", panelTree.children[3].children[1].children[2].props.text, "panel.copy")
+panelTree.children[4].props.onClick()
+check("panel opens settings", settingsOpened, 1)
+panelTree.children[1].children[2].props.onClick()
+check("panel close", panelClosed, true)
+-- Reopening clears the mark; the close button follows the shell setting.
+shellSettings["shell.show_close_buttons"] = false
+onOpen(nil)
+check("panel reopen clears mark", panelTree.children[3].children[2].children[2].props.text, "panel.copy")
+check("panel no close button", #panelTree.children[1].children, 1)
+-- No disks.
+dirs["/sys/block"] = { "loop0" }
+onOpen(nil)
+check("panel no disks", panelTree.children[3].children[1].props.text, "panel.no_disks")
 sysfs = {}
 
 if failed > 0 then

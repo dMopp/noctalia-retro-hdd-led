@@ -10,7 +10,7 @@ trap 'rm -f "$bundle"' EXIT
 	echo 'local __modules, __loaded, require = {}, {}, nil'
 	echo 'local clockMs = 1000000'
 	echo 'local os = { time = function() return math.floor(clockMs / 1000) end }'
-	for f in retro-hdd-led/lib/*.luau retro-hdd-led/widget.luau; do
+	for f in retro-hdd-led/lib/*.luau retro-hdd-led/widget.luau retro-hdd-led/panel.luau; do
 		name=$(basename "$f" .luau)
 		echo "__modules[\"$name\"] = function()"
 		cat "$f"

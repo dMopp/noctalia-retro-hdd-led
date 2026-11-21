@@ -12,6 +12,15 @@ description = "A small bar LED that blinks while your disks read or write, like 
 tags = ["bar", "indicator", "hardware", "system", "fun"]
 dependencies = []
 
+[[panel]]
+id = "disks"
+entry = "panel.luau"
+width = 400
+height = 430
+placement = "attached"
+position = "auto"
+open_near_click = true
+
 [[widget]]
 id = "led"
 entry = "widget.luau"

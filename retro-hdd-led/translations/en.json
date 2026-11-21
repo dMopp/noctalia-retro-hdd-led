@@ -57,5 +57,21 @@
     "write": "Write {rate}",
     "not_found": "not found",
     "no_disks": "No physical disks found"
+  },
+  "panel": {
+    "title": "Disks",
+    "hint": "Kernel names such as nvme0n1 can swap after a reboot. Copy a disk's ID and paste it into Disks, Order or Colors per disk in the settings.",
+    "name": "Now {value}",
+    "serial": "Serial {value}",
+    "wwid": "WWID {value}",
+    "copy": "Copy ID",
+    "copied": "Copied",
+    "copy_tooltip": {
+      "serial": "Copy the serial number",
+      "wwid": "Copy the WWID",
+      "name": "Copy the device name (this disk reports no serial number or WWID)"
+    },
+    "open_settings": "Open settings",
+    "no_disks": "No physical disks found"
   }
 }

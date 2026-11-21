@@ -71,6 +71,38 @@ function M.readIds(read, base)
 	}
 end
 
+-- Physical disks and their IDs: { names }, { [name] = ids }. Whole disks
+-- with a backing device: /sys/block lists every block device without its
+-- partitions, and only real hardware has a `device` link there. `api` holds
+-- listDir, fileExists and readFile (noctalia's, or stubs in the tests).
+function M.scan(api, root)
+	root = root or "/sys/block"
+	local names = {}
+	local ids = {}
+	for _, name in ipairs(api.listDir(root) or {}) do
+		local base = root .. "/" .. name
+		if api.fileExists(base .. "/device") then
+			names[#names + 1] = name
+			ids[name] = M.readIds(api.readFile, base)
+		end
+	end
+	table.sort(names)
+	return names, ids
+end
+
+-- The ID to copy for a disk: the serial number, else the WWID, else the
+-- kernel name. Returns the value and which kind it is.
+function M.preferredId(name, ids)
+	ids = ids or {}
+	if ids.serial ~= nil then
+		return ids.serial, "serial"
+	end
+	if ids.wwid ~= nil then
+		return ids.wwid, "wwid"
+	end
+	return name, "name"
+end
+
 -- Whether a configured entry names the disk with these IDs: its kernel name,
 -- serial, WWID (with or without the eui./uuid./naa. prefix) or model.
 local function matches(entry, name, ids)
