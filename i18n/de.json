@@ -40,11 +40,11 @@
     },
     "disks": {
       "label": "Laufwerke",
-      "description": "Gerätenamen aus /proc/diskstats, zum Beispiel nvme0n1 oder sda. Leer überwacht alle physischen Laufwerke."
+      "description": "Gerätenamen aus /proc/diskstats wie sda1, oder Seriennummer, WWID oder Modell eines Laufwerks, die nach einem Neustart gleich bleiben. Leer überwacht alle physischen Laufwerke."
     },
     "disk_order": {
       "label": "Reihenfolge",
-      "description": "Hier eingetragene Laufwerke kommen zuerst, in dieser Reihenfolge. Alle anderen physischen Laufwerke folgen nach Namen sortiert, auch später eingesteckte. Gilt nicht, wenn „Laufwerke“ gesetzt ist."
+      "description": "Hier eingetragene Laufwerke kommen zuerst, in dieser Reihenfolge. Seriennummer, WWID oder Modell verwenden: Namen wie nvme0n1 können nach einem Neustart tauschen. Alle anderen physischen Laufwerke folgen nach Seriennummer sortiert, auch später eingesteckte. Gilt nicht, wenn „Laufwerke“ gesetzt ist."
     },
     "poll_ms": {
       "label": "Abfrageintervall (ms)",

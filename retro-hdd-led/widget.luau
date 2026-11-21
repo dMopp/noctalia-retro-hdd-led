@@ -36,6 +36,8 @@ local function clampInt(value, low, high, fallback)
 end
 
 local physical = {}
+-- Stable IDs per physical disk, from the last scan.
+local diskIds = {}
 local lastScanMs = nil
 local previous = nil
 local rateBase = nil
@@ -52,13 +54,17 @@ local shownKey = nil
 local function scanDisks(now)
 	lastScanMs = now
 	local found = {}
+	local ids = {}
 	local entries = noctalia.listDir(SYS_BLOCK) or {}
 	for _, name in ipairs(entries) do
-		if noctalia.fileExists(SYS_BLOCK .. "/" .. name .. "/device") then
+		local base = SYS_BLOCK .. "/" .. name
+		if noctalia.fileExists(base .. "/device") then
 			found[#found + 1] = name
+			ids[name] = diskstats.readIds(noctalia.readFile, base)
 		end
 	end
 	physical = found
+	diskIds = ids
 end
 
 local function isSplit()
@@ -95,10 +101,7 @@ end
 local function colorsFor(name)
 	local entry = nil
 	if name ~= nil then
-		local map = config("disk_colors", {})
-		if type(map) == "table" then
-			entry = map[name]
-		end
+		entry = diskstats.lookup(config("disk_colors", {}), name, diskIds[name])
 	end
 	-- With the automatic write color on, an empty global write color makes
 	-- forDisk derive it from the read color.
@@ -215,7 +218,7 @@ local function onStats(text, err)
 		scanDisks(now)
 	end
 	local current = diskstats.parse(text)
-	local watched = diskstats.select(config("disks", {}), physical, config("disk_order", {}))
+	local watched = diskstats.select(config("disks", {}), physical, config("disk_order", {}), diskIds)
 	if table.concat(watched, ",") ~= table.concat(names, ",") then
 		-- Disks came or went: the rate window has to start over.
 		names = watched

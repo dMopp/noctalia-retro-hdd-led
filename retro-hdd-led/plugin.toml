@@ -3,7 +3,7 @@
 
 id = "dmopp/retro-hdd-led"
 name = "Retro HDD LED"
-version = "1.0.0"
+version = "1.1.0"
 plugin_api = 31
 author = "dMopp"
 license = "MIT"

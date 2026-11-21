@@ -37,13 +37,13 @@ All settings belong to the widget instance.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `mode` | `select` | `combined` | `combined`: one shared LED for reading and writing. `split`: a read LED and a write LED. |
-| `per_disk` | `bool` | `false` | One LED (or read/write pair) for every watched disk instead of one for all of them, in the order of `disks`, or of `disk_order` followed by the other disks sorted by name. |
-| `disks` | `string_list` | `[]` | Device names as listed in `/proc/diskstats`, for example `nvme0n1`, `sda` or a partition such as `sda1`. Empty watches every physical disk. |
-| `disk_order` | `string_list` | `[]` | Disks to show first, in this order, for example `nvme1n1` to put that disk before `nvme0n1`. All other physical disks follow sorted by name, including drives plugged in later. Not used when `disks` is set. |
+| `per_disk` | `bool` | `false` | One LED (or read/write pair) for every watched disk instead of one for all of them, in the order of `disks`, or of `disk_order` followed by the other disks sorted by serial number. |
+| `disks` | `string_list` | `[]` | Disks by serial number, WWID (with or without the `eui.`/`uuid.`/`naa.` prefix) or model, or by device name as listed in `/proc/diskstats`, for example a partition such as `sda1`. Empty watches every physical disk. |
+| `disk_order` | `string_list` | `[]` | Disks to show first, in this order, by serial number, WWID, model or device name, for example `CT2000T705SSD3` to put that drive first. All other physical disks follow sorted by serial number, including drives plugged in later. Not used when `disks` is set. |
 | `read_color` | `color` | `primary` | Color of the shared LED, or of the read LED. A palette role or a `#RRGGBB` value. |
 | `auto_write_color` | `bool` | `true` | In `split` mode, color the write LED with a variant of the LED color, mixed toward `on_surface`: lighter on dark themes, darker on light ones. |
 | `write_color` | `color` | `primary` | Write LED color when `auto_write_color` is off. |
-| `disk_colors` | `string_map` | `{}` | Colors per disk with `per_disk`: the disk name maps to one color (read or shared LED) or `read,write`, for example `primary,#FF8800`. A disk with only its own read color gets the variant of it as write color. |
+| `disk_colors` | `string_map` | `{}` | Colors per disk with `per_disk`: the disk (serial number, WWID, model or device name) maps to one color (read or shared LED) or `read,write`, for example `primary,#FF8800`. A disk with only its own read color gets the variant of it as write color. |
 | `size` | `int` | `8` | LED diameter in pixels (4-24). |
 | `off_brightness` | `int` | `20` | Brightness of an idle LED in percent. `0` hides it until there is activity; its space stays reserved. |
 | `glow` | `bool` | `true` | Soft edge on a lit LED. |
@@ -65,7 +65,10 @@ All settings belong to the widget instance.
   30 µs per poll.
 - Derived colors follow theme changes on the next poll.
 - Kernel names such as `nvme0n1` are not guaranteed to stay the same across
-  reboots, so `disks`, `disk_order` and `disk_colors` can point at another
-  drive after a restart. Check the hover tooltip if the LEDs look swapped.
+  reboots. Name disks by serial number, WWID or model in `disks`,
+  `disk_order` and `disk_colors` (from `lsblk -d -o NAME,MODEL,SERIAL,WWN`)
+  to keep the order and colors fixed. The IDs are read from
+  `/sys/block/<name>/device/serial`, `wwid` and `device/model` on each rescan.
+  Without an order, disks are sorted by serial number, which is also stable.
 - The kernel only updates the counters when a request completes, so very short
   bursts between two polls show as one blink.

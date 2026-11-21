@@ -22,6 +22,9 @@ local function stats(...)
 	return table.concat(rows, "\n") .. "\n"
 end
 
+-- sysfs files the widget reads synchronously (disk IDs).
+local sysfs = {}
+
 -- diskstats ---------------------------------------------------------------
 
 local diskstats = require("./lib/diskstats.luau")
@@ -52,6 +55,44 @@ do
 	check("select configured ignores order", table.concat(names, ","), "sda")
 	names = diskstats.select({}, { "sdb", "sda" }, {})
 	check("select empty order", table.concat(names, ","), "sda,sdb")
+end
+
+-- Stable IDs: entries may name a disk by serial, WWID or model, so the kernel
+-- swapping nvme0n1 and nvme1n1 across reboots does not change the order.
+do
+	local files = {
+		["/sys/block/nvme0n1/device/serial"] = "S0TESTSERIAL01      \n",
+		["/sys/block/nvme0n1/wwid"] = "eui.00000000000000a1\n",
+		["/sys/block/nvme0n1/device/model"] = "SAMSUNG MZVL22T0HBLB-00B00   \n",
+		["/sys/block/sda/device/wwid"] = "naa.5000c500a1b2c3d4\n",
+		["/sys/block/sda/device/serial"] = "   \n",
+	}
+	local read = function(p) return files[p] end
+	local ids = diskstats.readIds(read, "/sys/block/nvme0n1")
+	check("ids serial trimmed", ids.serial, "S0TESTSERIAL01")
+	check("ids nvme wwid", ids.wwid, "eui.00000000000000a1")
+	check("ids model trimmed", ids.model, "SAMSUNG MZVL22T0HBLB-00B00")
+	local sata = diskstats.readIds(read, "/sys/block/sda")
+	check("ids sata wwid", sata.wwid, "naa.5000c500a1b2c3d4")
+	check("ids blank serial", sata.serial, nil)
+
+	-- Boot 1: Samsung is nvme0n1. Boot 2: it is nvme1n1.
+	local boot1 = { nvme0n1 = { serial = "SAMSUNG1" }, nvme1n1 = { serial = "CRUCIAL1", wwid = "uuid.0a1b" } }
+	local boot2 = { nvme1n1 = { serial = "SAMSUNG1" }, nvme0n1 = { serial = "CRUCIAL1", wwid = "uuid.0a1b" } }
+	local physical = { "nvme0n1", "nvme1n1" }
+	check("order by serial boot 1", table.concat(diskstats.select({}, physical, { "CRUCIAL1" }, boot1), ","), "nvme1n1,nvme0n1")
+	check("order by serial boot 2", table.concat(diskstats.select({}, physical, { "CRUCIAL1" }, boot2), ","), "nvme0n1,nvme1n1")
+	check("order by wwid", table.concat(diskstats.select({}, physical, { "uuid.0a1b" }, boot2), ","), "nvme0n1,nvme1n1")
+	check("order by wwid without prefix", table.concat(diskstats.select({}, physical, { "0A1B" }, boot2), ","), "nvme0n1,nvme1n1")
+	-- Without an order the rest sorts by serial, so it is the same on every boot.
+	check("default by serial boot 1", table.concat(diskstats.select({}, physical, {}, boot1), ","), "nvme1n1,nvme0n1")
+	check("default by serial boot 2", table.concat(diskstats.select({}, physical, {}, boot2), ","), "nvme0n1,nvme1n1")
+	check("disks by serial", table.concat(diskstats.select({ "SAMSUNG1", "sda1" }, physical, {}, boot2), ","), "nvme1n1,sda1")
+	check("disks duplicate via id", table.concat(diskstats.select({ "SAMSUNG1", "nvme1n1" }, physical, {}, boot2), ","), "nvme1n1")
+	check("kernel name still wins", diskstats.resolve("nvme0n1", physical, { nvme1n1 = { model = "nvme0n1" } }), "nvme0n1")
+	check("lookup by serial", diskstats.lookup({ SAMSUNG1 = "#FF0000" }, "nvme1n1", boot2.nvme1n1), "#FF0000")
+	check("lookup by name first", diskstats.lookup({ nvme1n1 = "#00FF00", SAMSUNG1 = "#FF0000" }, "nvme1n1", boot2.nvme1n1), "#00FF00")
+	check("lookup none", diskstats.lookup({ X = "#FF0000" }, "nvme1n1", boot2.nvme1n1), nil)
 end
 
 do
@@ -183,6 +224,9 @@ noctalia = {
 	end,
 	fileExists = function(path)
 		return files[path] == true
+	end,
+	readFile = function(path)
+		return sysfs[path]
 	end,
 	readFileAsync = function(path, cb)
 		table.insert(reads, { path = path, cb = cb })
@@ -424,6 +468,26 @@ check("write color when not automatic", ledFills(), "primary/0.20,#00FF0033")
 settings.auto_write_color = nil
 settings.write_color = nil
 settings.mode = nil
+
+
+-- Order and colors by serial in the widget: the IDs come from sysfs.
+dirs["/sys/block"] = { "nvme0n1", "sda" }
+sysfs["/sys/block/nvme0n1/device/serial"] = "ZZZ\n"
+sysfs["/sys/block/sda/device/serial"] = "AAA\n"
+settings.per_disk = true
+settings.disk_colors = { ZZZ = "#FF0000,#00FF00" }
+diskstatsText = stats({ "nvme0n1", 1, 1 }, { "sda", 1, 1 })
+onConfigChanged()
+tick(100)
+check("widget sorts by serial", ledFills(), "primary/0.20,#FF000033")
+settings.disk_order = { "ZZZ" }
+onConfigChanged()
+tick(100)
+check("widget order by serial", ledFills(), "#FF000033,primary/0.20")
+settings.per_disk = nil
+settings.disk_colors = nil
+settings.disk_order = nil
+sysfs = {}
 
 if failed > 0 then
 	print(failed .. " test(s) failed")
