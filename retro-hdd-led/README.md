@@ -36,10 +36,10 @@ each watched disk, averaged over the last second.
 Clicking the widget opens the `disks` panel. It lists every physical disk with
 its model, current kernel name, serial number and WWID, and a button that
 copies the disk's ID (the serial number, else the WWID, else the kernel name)
-to the clipboard for pasting into `disks`, `disk_order` or `disk_colors`. A
-second button opens the plugin's settings. Plugins cannot write their own
-settings, so the panel copies instead of saving a choice. The panel can also
-be opened over IPC:
+to the clipboard for pasting into `disks`, `disk_order` or `disk_colors`.
+Plugins cannot write their own settings, so the panel copies instead of saving
+a choice. Middle-click the widget to open its settings (Noctalia's built-in
+gesture for every bar widget). The panel can also be opened over IPC:
 
 ```sh
 noctalia msg panel-toggle dmopp/retro-hdd-led:disks

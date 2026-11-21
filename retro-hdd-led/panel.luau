@@ -2,7 +2,9 @@
 -- Panel: the physical disks with their model, current kernel name and stable
 -- IDs, so the user can copy an ID into the Disks, Order or Disk colors
 -- setting instead of typing it. Plugins cannot write their settings, so the
--- panel copies to the clipboard and offers a button to the settings page.
+-- panel copies to the clipboard. The widget's settings are per bar instance,
+-- which noctalia.openSettings() does not reach; middle-clicking the widget
+-- opens them (a built-in gesture), and the hint says so.
 
 local diskstats = require("./lib/diskstats.luau")
 
@@ -91,13 +93,6 @@ render = function()
 		ui.row({ align = "center", justify = "space_between", gap = 8 }, header),
 		ui.label({ text = tr("hint"), color = "on_surface_variant", maxLines = 4 }),
 		ui.scroll({ flexGrow = 1, gap = 14 }, rows),
-		ui.button({
-			text = tr("open_settings"),
-			glyph = "settings",
-			onClick = function()
-				noctalia.openSettings()
-			end,
-		}),
 	}))
 end
 
