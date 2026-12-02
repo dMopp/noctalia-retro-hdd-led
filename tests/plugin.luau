@@ -43,6 +43,25 @@ do
 	local real = diskstats.parse(" 259       0 nvme1n1 514635 618 89965407 186095 1210365 68665 209602792 2979050 0 54638 3167037 2035 0 98045608 1840 20 51\n")
 	check("parse real read", real.nvme1n1.read, 89965407)
 	check("parse real written", real.nvme1n1.written, 209602792)
+
+	-- Only the named disks: same counters, partitions and missing disks left out.
+	local text = " 259       0 nvme1n1 514635 618 89965407 186095 1210365 68665 209602792 2979050 0 54638 3167037 2035 0 98045608 1840 20 51\n"
+		.. " 259       1 nvme1n1p1 10 0 7 1 20 0 9 3 0 1 4 0 0 0 0 0 0\n"
+		.. stats({ "sda1", 5, 6 }, { "sda", 70, 80 })
+		.. "  7       0 loop0 1 2\n"
+	local some = diskstats.parse(text, { "sda", "nvme1n1p1", "sdz", "loop0" })
+	check("parse names read", some.sda.read, 70)
+	check("parse names written", some.sda.written, 80)
+	check("parse names partition", some.nvme1n1p1.written, 9)
+	check("parse names missing", some.sdz, nil)
+	check("parse names short line", some.loop0, nil)
+	check("parse names leaves others out", some.nvme1n1, nil)
+	local full = diskstats.parse(text)
+	for _, name in ipairs({ "nvme1n1", "nvme1n1p1", "sda", "sda1" }) do
+		local one = diskstats.parse(text, { name })[name]
+		check("parse names matches full " .. name, one.read .. "/" .. one.written, full[name].read .. "/" .. full[name].written)
+	end
+	check("parse names empty text", next(diskstats.parse(nil, { "sda" })), nil)
 end
 
 do
@@ -270,11 +289,14 @@ noctalia = {
 		return shellSettings[path]
 	end,
 	readFile = function(path)
+		if path == "/proc/diskstats" then
+			table.insert(reads, path)
+			if readFails then
+				return nil, readFails
+			end
+			return diskstatsText
+		end
 		return sysfs[path]
-	end,
-	readFileAsync = function(path, cb)
-		table.insert(reads, { path = path, cb = cb })
-		return true
 	end,
 	getColor = lookup,
 }
@@ -303,17 +325,9 @@ barWidget = {
 	end,
 }
 
--- Answers the queued read, then lets update() queue the next one.
+-- One poll: update() reads the current diskstatsText.
 local function tick(ms)
 	clockMs += ms
-	local pending = table.remove(reads, 1)
-	if pending ~= nil then
-		if readFails then
-			pending.cb(nil, readFails)
-		else
-			pending.cb(diskstatsText, nil)
-		end
-	end
 	update()
 end
 
@@ -337,8 +351,8 @@ end
 require("./widget.luau")
 
 check("widget interval default", interval, 100)
-check("widget queued first read", #reads, 1)
-check("widget reads diskstats", reads[1].path, "/proc/diskstats")
+check("widget first read at start", #reads, 1)
+check("widget reads diskstats", reads[1], "/proc/diskstats")
 check("widget renders off", ledFills(), "primary/0.20")
 check("widget row on horizontal bar", rendered.kind, "row")
 
@@ -346,9 +360,7 @@ check("widget row on horizontal bar", rendered.kind, "row")
 tick(100)
 check("widget first sample off", ledFills(), "primary/0.20")
 check("widget no glow while off", rendered.children[1].props.softness, nil)
-check("widget one read in flight", #reads, 1)
-update()
-check("widget no second read while pending", #reads, 1)
+check("widget one read per poll", #reads, 2)
 
 -- sda writes: the combined LED lights.
 diskstatsText = stats({ "nvme0n1", 100, 200 }, { "sda", 10, 18 }, { "loop0", 1, 1 })
@@ -367,8 +379,9 @@ tick(100)
 check("widget ignores loop", ledFills(), "primary/0.20")
 
 -- Tooltip after a full rate window: one block per physical disk.
+-- The window started with the read at load (t=0), so 600 more ms close it at 1 s.
 diskstatsText = stats({ "nvme0n1", 2100, 200 }, { "sda", 10, 18 }, { "loop0", 50, 50 })
-tick(700)
+tick(600)
 check("widget tooltip rows", #tooltip, 4)
 check("widget tooltip first disk", tooltip[1].key, "nvme0n1")
 check("widget tooltip read rate", tooltip[1].value, "tooltip.read:1.0 MB/s")
@@ -419,7 +432,7 @@ check("widget off on error", ledFills(), "#FFB00000")
 check("widget error tooltip", tooltip[1].value, "permission denied")
 readFails = nil
 tick(100)
-check("widget recovers", #reads, 1)
+check("widget recovers", tooltip[1].value ~= "permission denied", true)
 
 -- One LED per disk, in the order of the configured list.
 vertical = false
